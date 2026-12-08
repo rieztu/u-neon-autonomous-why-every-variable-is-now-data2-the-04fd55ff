@@ -15,12 +15,29 @@ LIMIT = 200
 
 
 def resolve_output_dir():
-    """MAKEFUN_OUTPUT_DIR first, then OUTPUT_DIR, then tempdir, then "."."""
+    """MAKEFUN_OUTPUT_DIR first, then OUTPUT_DIR, then tempdir, then ".".
+
+    Each candidate is tried in order and must be creatable; a candidate
+    that cannot be created (read-only filesystem, missing parent) falls
+    through to the next one instead of failing the run.
+    """
+    candidates = []
     for name in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
         value = os.environ.get(name)
         if value:
-            return Path(value)
-    return Path(tempfile.gettempdir())
+            candidates.append(Path(value))
+    try:
+        candidates.append(Path(tempfile.gettempdir()))
+    except (RuntimeError, OSError):
+        pass
+    candidates.append(Path("."))
+    for candidate in candidates:
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            return candidate
+        except OSError:
+            continue
+    return Path(".")
 
 
 def check(entry):
